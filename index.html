@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>通电直导线周围的磁场｜互动演示</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17243b;
+      --muted: #64748b;
+      --blue: #2878df;
+      --paper: #f3f7fc;
+      --line: #e2eaf4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    main { width: min(1120px, calc(100% - 32px)); margin: 32px auto; }
+    header { margin: 0 0 20px; }
+    h1 { margin: 0 0 6px; font-size: clamp(25px, 4vw, 34px); letter-spacing: -.03em; }
+    header p { margin: 0; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+    .card { background: white; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 28px #23395b0c; }
+    .scene-card { padding: 14px; }
+    .scene-wrap { position: relative; overflow: hidden; border-radius: 12px; background: #f9fbff; }
+    canvas { display: block; width: 100%; height: min(62vw, 540px); min-height: 340px; touch-action: none; cursor: grab; }
+    canvas.dragging { cursor: grabbing; }
+    .hint { margin: 10px 4px 0; color: var(--muted); font-size: 13px; }
+    .panel { padding: 20px; }
+    .panel h2 { margin: 0 0 18px; font-size: 18px; }
+    .label-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin: 18px 0 9px; font-weight: 650; }
+    .value { color: var(--blue); font-variant-numeric: tabular-nums; }
+    .directions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      min-height: 44px; padding: 9px 10px; border: 1px solid #d5dfec; border-radius: 10px;
+      background: white; color: var(--ink); font: inherit; font-weight: 650; cursor: pointer;
+    }
+    button:hover { border-color: var(--blue); }
+    button[aria-pressed="true"] { border-color: var(--blue); background: #eaf3ff; color: #155eb8; box-shadow: inset 0 0 0 1px var(--blue); }
+    input[type="range"] { width: 100%; accent-color: var(--blue); }
+    .reset { width: 100%; margin-top: 20px; background: #f8fafc; }
+    .readout { margin-top: 18px; padding: 12px; border-radius: 11px; background: #f2f7ff; color: #344967; font-size: 14px; }
+    .readout strong { display: block; margin-bottom: 4px; color: #155eb8; }
+    .lesson { margin-top: 18px; padding: 20px 22px; }
+    .lesson h2 { margin: 0 0 8px; font-size: 17px; }
+    .lesson p { margin: 5px 0; color: #475569; }
+    .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+    .legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .swatch { width: 18px; height: 3px; border-radius: 4px; background: #438ce8; }
+    .dot { width: 16px; height: 16px; display: inline-grid; place-items: center; color: #e34f4f; font-weight: 800; }
+    @media (max-width: 760px) {
+      main { width: min(100% - 20px, 600px); margin: 20px auto; }
+      .layout { grid-template-columns: 1fr; }
+      canvas { height: min(100vw, 440px); min-height: 300px; }
+      .panel { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>通电直导线周围的磁场</h1>
+      <p>俯视垂直纸面的导线截面，观察纸面内的磁感线与小磁针 N 极指向。</p>
+    </header>
+
+    <section class="layout" aria-label="互动模拟与控制">
+      <div class="card scene-card">
+        <div class="scene-wrap">
+          <canvas id="scene" aria-label="垂直纸面的通电导线截面、磁感线和可拖动的小磁针互动示意图"></canvas>
+        </div>
+        <p class="hint">拖动小磁针到导线周围的不同位置，观察它沿磁场方向转动。</p>
+      </div>
+
+      <aside class="card panel">
+        <h2>实验控制</h2>
+        <div class="label-row"><span>电流方向</span></div>
+        <div class="directions" role="group" aria-label="选择电流方向">
+          <button id="outward" type="button" aria-pressed="true">⊙ 向外</button>
+          <button id="inward" type="button" aria-pressed="false">⊗ 向里</button>
+        </div>
+        <div class="label-row">
+          <label for="current">电流大小</label>
+          <span class="value"><span id="current-value">3</span> A</span>
+        </div>
+        <input id="current" type="range" min="1" max="5" step="1" value="3" aria-label="电流大小">
+        <div class="readout" aria-live="polite">
+          <strong id="direction-title">电流向外（⊙）</strong>
+          <span id="direction-text">从导线方向看，磁感线沿逆时针方向；小磁针 N 极沿所在位置的切线方向指向。</span>
+        </div>
+        <button id="reset" class="reset" type="button">复位小磁针</button>
+      </aside>
+    </section>
+
+    <section class="card lesson">
+      <h2>观察要点</h2>
+      <p>这里是从上方观察的俯视图：导线垂直纸面，中心的 ⊙ 表示电流向纸外，⊗ 表示电流向纸内。纸面内的磁感线以导线截面为圆心；蓝色箭头表示磁场方向，小磁针 N 极指向该处的磁场方向。</p>
+      <p>用右手握住导线：拇指指向电流方向，弯曲的四指所指就是磁场方向。反转电流，磁场方向也随之反转。</p>
+      <div class="legend" aria-label="图例">
+        <span><i class="swatch"></i>磁感线方向</span>
+        <span><i class="dot">N</i>小磁针 N 极</span>
+        <span>⊙ 电流向外</span>
+        <span>⊗ 电流向里</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.querySelector("#scene");
+      const ctx = canvas.getContext("2d");
+      const currentInput = document.querySelector("#current");
+      const currentValue = document.querySelector("#current-value");
+      const outwardButton = document.querySelector("#outward");
+      const inwardButton = document.querySelector("#inward");
+      const directionTitle = document.querySelector("#direction-title");
+      const directionText = document.querySelector("#direction-text");
+      const resetButton = document.querySelector("#reset");
+      const state = { outward: true, current: 3, compass: null, dragging: false, angle: 0 };
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let frame = 0;
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        dpr = Math.max(1, window.devicePixelRatio || 1);
+        width = rect.width;
+        height = rect.height;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!state.compass) state.compass = { x: width * 0.76, y: height * 0.5 };
+        else {
+          state.compass.x = Math.min(width - 35, Math.max(35, state.compass.x));
+          state.compass.y = Math.min(height - 35, Math.max(35, state.compass.y));
+        }
+        draw();
+      }
+
+      function fieldVector(x, y) {
+        const sign = state.outward ? 1 : -1;
+        const radius = Math.hypot(x, y) || 1;
+        return { x: sign * y / radius, y: sign * -x / radius };
+      }
+
+      function drawArrow(x, y, vector, size, color) {
+        const angle = Math.atan2(vector.y, vector.x);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(size, 0);
+        ctx.lineTo(-size * 0.72, -size * 0.62);
+        ctx.lineTo(-size * 0.45, 0);
+        ctx.lineTo(-size * 0.72, size * 0.62);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCompass() {
+        const { x, y } = state.compass;
+        const vector = fieldVector(x - width / 2, y - height / 2);
+        const target = Math.atan2(vector.y, vector.x);
+        let delta = target - state.angle;
+        delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+        if (Math.abs(delta) > 0.002) {
+          state.angle += delta * 0.22;
+          if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); });
+        } else state.angle = target;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(state.angle);
+        ctx.shadowColor = "#20334c24";
+        ctx.shadowBlur = 9;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#b9c9dc";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "#e85454";
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.lineTo(0, -6);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(0, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#55708f";
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(0, -6);
+        ctx.lineTo(2, 0);
+        ctx.lineTo(0, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#17243b";
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#c43d3d";
+        ctx.fillText("N", 14, -11);
+        ctx.fillStyle = "#47617f";
+        ctx.fillText("S", -14, 11);
+        ctx.restore();
+      }
+
+      function draw() {
+        if (!width || !height) return;
+        ctx.clearRect(0, 0, width, height);
+        const cx = width / 2;
+        const cy = height / 2;
+        const maxRadius = Math.hypot(width, height) * 0.58;
+        const alpha = 0.32 + state.current * 0.075;
+
+        for (let radius = 48; radius < maxRadius; radius += 48) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(49, 126, 222, ${alpha})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          for (let i = 0; i < 4; i++) {
+            const theta = i * Math.PI / 2 + Math.PI / 4;
+            const x = cx + radius * Math.cos(theta);
+            const y = cy + radius * Math.sin(theta);
+            const vector = fieldVector(Math.cos(theta), Math.sin(theta));
+            drawArrow(x, y, vector, 7, "#2878df");
+          }
+        }
+
+        ctx.save();
+        ctx.fillStyle = "#25364d";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.fillStyle = "#fff";
+        ctx.lineWidth = 2.5;
+        if (state.outward) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, cy - 5);
+          ctx.lineTo(cx + 5, cy + 5);
+          ctx.moveTo(cx + 5, cy - 5);
+          ctx.lineTo(cx - 5, cy + 5);
+          ctx.stroke();
+        }
+        ctx.font = "13px system-ui, sans-serif";
+        ctx.fillStyle = "#53657d";
+        ctx.fillText("通电导线", cx, cy + 34);
+        ctx.restore();
+
+        drawCompass();
+      }
+
+      function updateDirection() {
+        outwardButton.setAttribute("aria-pressed", String(state.outward));
+        inwardButton.setAttribute("aria-pressed", String(!state.outward));
+        directionTitle.textContent = state.outward ? "电流向外（⊙）" : "电流向里（⊗）";
+        directionText.textContent = state.outward
+          ? "从导线方向看，磁感线沿逆时针方向；小磁针 N 极沿所在位置的切线方向指向。"
+          : "从导线方向看，磁感线沿顺时针方向；小磁针 N 极沿所在位置的切线方向指向。";
+        draw();
+      }
+
+      function pointerPosition(event) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      }
+
+      canvas.addEventListener("pointerdown", event => {
+        const point = pointerPosition(event);
+        if (Math.hypot(point.x - state.compass.x, point.y - state.compass.y) < 34) {
+          state.dragging = true;
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(event.pointerId);
+        }
+      });
+      canvas.addEventListener("pointermove", event => {
+        if (!state.dragging) return;
+        const point = pointerPosition(event);
+        state.compass.x = Math.min(width - 32, Math.max(32, point.x));
+        state.compass.y = Math.min(height - 32, Math.max(32, point.y));
+        draw();
+      });
+      function stopDragging() {
+        state.dragging = false;
+        canvas.classList.remove("dragging");
+      }
+      canvas.addEventListener("pointerup", stopDragging);
+      canvas.addEventListener("pointercancel", stopDragging);
+      outwardButton.addEventListener("click", () => { state.outward = true; updateDirection(); });
+      inwardButton.addEventListener("click", () => { state.outward = false; updateDirection(); });
+      currentInput.addEventListener("input", () => {
+        state.current = Number(currentInput.value);
+        currentValue.textContent = String(state.current);
+        draw();
+      });
+      resetButton.addEventListener("click", () => {
+        state.compass = { x: width * 0.76, y: height * 0.5 };
+        draw();
+      });
+      new ResizeObserver(resize).observe(canvas);
+    })();
+  </script>
+</body>
+</html>
