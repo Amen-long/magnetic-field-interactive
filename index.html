@@ -36,6 +36,7 @@
     .label-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin: 18px 0 9px; font-weight: 650; }
     .value { color: var(--blue); font-variant-numeric: tabular-nums; }
     .directions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     button {
       min-height: 44px; padding: 9px 10px; border: 1px solid #d5dfec; border-radius: 10px;
       background: white; color: var(--ink); font: inherit; font-weight: 650; cursor: pointer;
@@ -65,19 +66,24 @@
   <main>
     <header>
       <h1>通电直导线周围的磁场</h1>
-      <p>俯视垂直纸面的导线截面，观察纸面内的磁感线与小磁针 N 极指向。</p>
+      <p>切换顶视图与侧视图，观察垂直纸面的导线及周围磁场。</p>
     </header>
 
     <section class="layout" aria-label="互动模拟与控制">
       <div class="card scene-card">
         <div class="scene-wrap">
-          <canvas id="scene" aria-label="垂直纸面的通电导线截面、磁感线和可拖动的小磁针互动示意图"></canvas>
+          <canvas id="scene" aria-label="可切换顶视图和侧视图的通电直导线磁场互动示意图"></canvas>
         </div>
-        <p class="hint">拖动小磁针到导线周围的不同位置，观察它沿磁场方向转动。</p>
+        <p class="hint" id="view-hint">顶视图：拖动小磁针，观察 N 极沿磁感线切线方向转动。</p>
       </div>
 
       <aside class="card panel">
         <h2>实验控制</h2>
+        <div class="label-row"><span>观察视角</span></div>
+        <div class="views" role="group" aria-label="选择观察视角">
+          <button id="top-view" type="button" aria-pressed="true">顶视图</button>
+          <button id="side-view" type="button" aria-pressed="false">侧视图</button>
+        </div>
         <div class="label-row"><span>电流方向</span></div>
         <div class="directions" role="group" aria-label="选择电流方向">
           <button id="outward" type="button" aria-pressed="true">⊙ 向外</button>
@@ -98,7 +104,7 @@
 
     <section class="card lesson">
       <h2>观察要点</h2>
-      <p>这里是从上方观察的俯视图：导线垂直纸面，中心的 ⊙ 表示电流向纸外，⊗ 表示电流向纸内。纸面内的磁感线以导线截面为圆心；蓝色箭头表示磁场方向，小磁针 N 极指向该处的磁场方向。</p>
+      <p>顶视图中，导线垂直纸面，中心的 ⊙ 表示电流向纸外，⊗ 表示电流向纸内；磁感线在纸面内呈同心圆。侧视图中，导线沿纸面竖直方向，↑/↓ 表示电流方向；磁场垂直纸面，⊙ 表示磁场出纸面，⊗ 表示磁场入纸面。</p>
       <p>用右手握住导线：拇指指向电流方向，弯曲的四指所指就是磁场方向。反转电流，磁场方向也随之反转。</p>
       <div class="legend" aria-label="图例">
         <span><i class="swatch"></i>磁感线方向</span>
@@ -117,10 +123,13 @@
       const currentValue = document.querySelector("#current-value");
       const outwardButton = document.querySelector("#outward");
       const inwardButton = document.querySelector("#inward");
+      const topViewButton = document.querySelector("#top-view");
+      const sideViewButton = document.querySelector("#side-view");
       const directionTitle = document.querySelector("#direction-title");
       const directionText = document.querySelector("#direction-text");
+      const viewHint = document.querySelector("#view-hint");
       const resetButton = document.querySelector("#reset");
-      const state = { outward: true, current: 3, compass: null, dragging: false, angle: 0 };
+      const state = { outward: true, current: 3, view: "top", compass: null, dragging: false, angle: 0 };
       let width = 0;
       let height = 0;
       let dpr = 1;
@@ -148,6 +157,36 @@
         return { x: sign * y / radius, y: sign * -x / radius };
       }
 
+      function sideFieldOutward(x) {
+        return (x < width / 2) === state.outward;
+      }
+
+      function drawFieldSymbol(x, y, pointsOut) {
+        ctx.save();
+        ctx.strokeStyle = "#2878df";
+        ctx.fillStyle = "#2878df";
+        ctx.lineWidth = 2;
+        if (pointsOut) {
+          ctx.beginPath();
+          ctx.arc(x, y, 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, y, 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x - 3.5, y - 3.5);
+          ctx.lineTo(x + 3.5, y + 3.5);
+          ctx.moveTo(x + 3.5, y - 3.5);
+          ctx.lineTo(x - 3.5, y + 3.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       function drawArrow(x, y, vector, size, color) {
         const angle = Math.atan2(vector.y, vector.x);
         ctx.save();
@@ -166,6 +205,49 @@
 
       function drawCompass() {
         const { x, y } = state.compass;
+        if (state.view === "side") {
+          const pointsOut = sideFieldOutward(x);
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.fillStyle = "#fff";
+          ctx.shadowColor = "#20334c24";
+          ctx.shadowBlur = 9;
+          ctx.beginPath();
+          ctx.arc(0, 0, 27, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = "#b9c9dc";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = "#c43d3d";
+          ctx.font = "700 11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("N", 0, -13);
+          ctx.strokeStyle = "#c43d3d";
+          ctx.fillStyle = "#c43d3d";
+          ctx.lineWidth = 2.5;
+          if (pointsOut) {
+            ctx.beginPath();
+            ctx.arc(0, 5, 6, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 5, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 5, 6, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-3.5, 1.5);
+            ctx.lineTo(3.5, 8.5);
+            ctx.moveTo(3.5, 1.5);
+            ctx.lineTo(-3.5, 8.5);
+            ctx.stroke();
+          }
+          ctx.restore();
+          return;
+        }
         const vector = fieldVector(x - width / 2, y - height / 2);
         const target = Math.atan2(vector.y, vector.x);
         let delta = target - state.angle;
@@ -223,6 +305,11 @@
         ctx.clearRect(0, 0, width, height);
         const cx = width / 2;
         const cy = height / 2;
+        if (state.view === "side") {
+          drawSideView(cx, cy);
+          drawCompass();
+          return;
+        }
         const maxRadius = Math.hypot(width, height) * 0.58;
         const alpha = 0.32 + state.current * 0.075;
 
@@ -269,14 +356,88 @@
         drawCompass();
       }
 
+      function drawSideView(cx, cy) {
+        const top = 48;
+        const bottom = height - 48;
+        for (const offset of [76, 144]) {
+          for (let y = 70; y < height - 35; y += 84) {
+            drawFieldSymbol(cx - offset, y, sideFieldOutward(cx - offset));
+            drawFieldSymbol(cx + offset, y, sideFieldOutward(cx + offset));
+          }
+        }
+
+        const gradient = ctx.createLinearGradient(cx - 16, 0, cx + 16, 0);
+        gradient.addColorStop(0, "#394d69");
+        gradient.addColorStop(0.5, "#6b7f99");
+        gradient.addColorStop(1, "#394d69");
+        ctx.save();
+        ctx.strokeStyle = gradient;
+        ctx.lineWidth = 27;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx, top);
+        ctx.lineTo(cx, bottom);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#fff";
+        ctx.fillStyle = "#fff";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        const arrowDirection = state.outward ? 1 : -1;
+        const arrowY = cy;
+        ctx.beginPath();
+        ctx.moveTo(cx, arrowY + arrowDirection * 23);
+        ctx.lineTo(cx, arrowY - arrowDirection * 23);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx, arrowY - arrowDirection * 23);
+        ctx.lineTo(cx - 7, arrowY - arrowDirection * 10);
+        ctx.lineTo(cx + 7, arrowY - arrowDirection * 10);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#53657d";
+        ctx.font = "13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("垂直导线", cx, top - 22);
+        ctx.font = "600 13px system-ui, sans-serif";
+        ctx.fillText(state.outward ? "电流向上 ↑" : "电流向下 ↓", cx, bottom + 24);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#2878df";
+        ctx.fillText("⊙ 磁场出纸面", 16, 22);
+        ctx.textAlign = "right";
+        ctx.fillText("磁场入纸面 ⊗", width - 16, 22);
+        ctx.restore();
+      }
+
       function updateDirection() {
         outwardButton.setAttribute("aria-pressed", String(state.outward));
         inwardButton.setAttribute("aria-pressed", String(!state.outward));
-        directionTitle.textContent = state.outward ? "电流向外（⊙）" : "电流向里（⊗）";
-        directionText.textContent = state.outward
-          ? "从导线方向看，磁感线沿逆时针方向；小磁针 N 极沿所在位置的切线方向指向。"
-          : "从导线方向看，磁感线沿顺时针方向；小磁针 N 极沿所在位置的切线方向指向。";
+        outwardButton.textContent = state.view === "top" ? "⊙ 向外" : "↑ 向上";
+        inwardButton.textContent = state.view === "top" ? "⊗ 向里" : "↓ 向下";
+        if (state.view === "top") {
+          directionTitle.textContent = state.outward ? "电流向外（⊙）" : "电流向里（⊗）";
+          directionText.textContent = state.outward
+            ? "从导线方向看，磁感线沿逆时针方向；小磁针 N 极沿所在位置的切线方向指向。"
+            : "从导线方向看，磁感线沿顺时针方向；小磁针 N 极沿所在位置的切线方向指向。";
+          viewHint.textContent = "顶视图：拖动小磁针，观察 N 极沿磁感线切线方向转动。";
+        } else {
+          directionTitle.textContent = state.outward ? "电流向上（↑）" : "电流向下（↓）";
+          const side = state.compass && state.compass.x < width / 2 ? "左侧" : "右侧";
+          const fieldOut = state.compass ? sideFieldOutward(state.compass.x) : true;
+          directionText.textContent = `导线${side}磁场${fieldOut ? "出纸面（⊙）" : "入纸面（⊗）"}；小磁针 N 极也指向该方向。拖动小磁针到另一侧观察变化。`;
+          viewHint.textContent = "侧视图：导线沿纸面竖直；⊙/⊗ 表示磁场垂直纸面的方向。拖动小磁针到导线另一侧。";
+        }
         draw();
+      }
+
+      function setView(view) {
+        state.view = view;
+        topViewButton.setAttribute("aria-pressed", String(view === "top"));
+        sideViewButton.setAttribute("aria-pressed", String(view === "side"));
+        state.compass = { x: width * 0.76, y: height * 0.5 };
+        updateDirection();
       }
 
       function pointerPosition(event) {
@@ -297,6 +458,7 @@
         const point = pointerPosition(event);
         state.compass.x = Math.min(width - 32, Math.max(32, point.x));
         state.compass.y = Math.min(height - 32, Math.max(32, point.y));
+        if (state.view === "side") updateDirection();
         draw();
       });
       function stopDragging() {
@@ -307,6 +469,8 @@
       canvas.addEventListener("pointercancel", stopDragging);
       outwardButton.addEventListener("click", () => { state.outward = true; updateDirection(); });
       inwardButton.addEventListener("click", () => { state.outward = false; updateDirection(); });
+      topViewButton.addEventListener("click", () => setView("top"));
+      sideViewButton.addEventListener("click", () => setView("side"));
       currentInput.addEventListener("input", () => {
         state.current = Number(currentInput.value);
         currentValue.textContent = String(state.current);
